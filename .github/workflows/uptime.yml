@@ -5,6 +5,11 @@ on:
     # 每 5 分鐘檢查一次（GitHub 實際排程可能延遲數分鐘，屬正常）
     - cron: '*/5 * * * *'
   workflow_dispatch:        # 允許手動觸發
+    inputs:
+      test_tg:
+        description: '傳一則 TG 測試訊息（確認通知收得到）'
+        type: boolean
+        default: false
 
 permissions:
   issues: write
@@ -15,6 +20,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4   # 拿 check-js.mjs（檢查網頁程式語法）
+
+      - name: TG 測試訊息
+        if: inputs.test_tg
+        env:
+          TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          curl -sS --fail -o /dev/null -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=🔔 網站監控測試：之後網站異常和恢復都會傳到這裡（每 5 分鐘檢查一次）"
 
       - name: 檢查所有網站
         id: check
@@ -86,8 +101,21 @@ jobs:
       - name: 網站異常時開 issue 通知
         if: failure()
         uses: actions/github-script@v7
+        env:
+          TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
         with:
           script: |
+            // 傳 TG（只在剛壞掉時傳一次，之後每 5 分鐘只在 issue 留言，不洗版）
+            const tg = async (text) => {
+              if (!process.env.TG_TOKEN || !process.env.TG_CHAT) return
+              try {
+                await fetch(`https://api.telegram.org/bot${process.env.TG_TOKEN}/sendMessage`, {
+                  method: 'POST', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ chat_id: process.env.TG_CHAT, text, disable_web_page_preview: true })
+                })
+              } catch (e) { core.warning('TG 傳送失敗：' + e.message) }
+            }
             const failed = `${{ steps.check.outputs.failed }}`;
             const report = `${{ steps.check.outputs.report }}`;
             const title = '🔴 網站異常';
@@ -128,11 +156,17 @@ jobs:
                 title, body, labels: ['uptime'],
                 assignees: [context.repo.owner]
               });
+              await tg('🔴 網站異常（網站監控）\n\n' + (failed || '(無詳細資訊)').trim() +
+                '\n\n恢復時會再通知。紀錄：' +
+                `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`);
             }
 
       - name: 網站恢復時自動關閉 issue
         if: success()
         uses: actions/github-script@v7
+        env:
+          TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
         with:
           script: |
             const open = await github.rest.issues.listForRepo({
@@ -150,4 +184,12 @@ jobs:
                 owner: context.repo.owner, repo: context.repo.repo,
                 issue_number: issue.number, state: 'closed'
               });
+            }
+            if (open.data.length && process.env.TG_TOKEN && process.env.TG_CHAT) {
+              try {
+                await fetch(`https://api.telegram.org/bot${process.env.TG_TOKEN}/sendMessage`, {
+                  method: 'POST', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ chat_id: process.env.TG_CHAT, text: '✅ 網站監控：所有網站已恢復正常' })
+                })
+              } catch (e) { core.warning('TG 傳送失敗：' + e.message) }
             }
