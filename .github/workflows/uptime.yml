@@ -14,6 +14,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4   # 拿 check-js.mjs（檢查網頁程式語法）
+
       - name: 檢查所有網站
         id: check
         run: |
@@ -56,6 +58,10 @@ jobs:
               elif grep -qi 'usage_exceeded\|Service Unavailable\|Account Suspended' /tmp/body.html; then
                 FAILED="${FAILED}- ${url} — 回傳了停權/超額錯誤訊息\n"
                 REPORT="${REPORT}異常 ${url} (停權訊息)\n"
+              elif grep -qi '<script' /tmp/body.html && ! jserr=$(node check-js.mjs /tmp/body.html "$url" 2>&1); then
+                # 200 而且夠長，但程式寫錯一個字照樣整頁空白
+                FAILED="${FAILED}- ${url} — 網頁程式語法錯誤，打開會空白或功能壞掉：${jserr}\n"
+                REPORT="${REPORT}異常 ${url} (程式語法錯誤)\n"
               else
                 REPORT="${REPORT}正常 ${url} (200, ${size} bytes)\n"
               fi
