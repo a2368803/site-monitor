@@ -17,6 +17,8 @@
 | shoppage 老闆後台 | https://admin.wada.co.za/admin/ |
 | 和田線上點餐（畫面） | https://wadafood.a2368803.workers.dev |
 | 和田線上點餐（主機和資料庫） | https://wadafood.a2368803.workers.dev/api/store-status |
+| 叫貨（畫面） | https://jiaohuo.wada.co.za |
+| 叫貨（主機和資料庫） | https://jiaohuo.wada.co.za/api/health |
 
 點餐的畫面是靜態檔，主機額度用完或資料庫壞掉時還是打得開，所以要多查一支會經過主機和資料庫的 API。
 

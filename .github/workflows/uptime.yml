@@ -47,6 +47,8 @@ jobs:
           https://admin.wada.co.za/admin/
           https://wadafood.a2368803.workers.dev
           https://wadafood.a2368803.workers.dev/api/store-status
+          https://jiaohuo.wada.co.za
+          https://jiaohuo.wada.co.za/api/health
           "
 
           FAILED=""
