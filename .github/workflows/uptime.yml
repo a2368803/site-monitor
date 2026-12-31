@@ -51,6 +51,7 @@ jobs:
           https://jiaohuo.wada.co.za/api/health
           "
 
+          NL=$'\n'
           FAILED=""
           REPORT=""
 
@@ -70,32 +71,30 @@ jobs:
               # 200 還不夠：確認頁面真的有內容，不是空白頁或錯誤 JSON
               size=$(wc -c < /tmp/body.html)
               if [ "$size" -lt 500 ]; then
-                FAILED="${FAILED}- ${url} — HTTP 200 但內容只有 ${size} bytes（疑似空白頁）\n"
-                REPORT="${REPORT}異常 ${url} (200 但內容過短)\n"
+                FAILED="${FAILED}- ${url} — HTTP 200 但內容只有 ${size} bytes（疑似空白頁）${NL}"
+                REPORT="${REPORT}異常 ${url} (200 但內容過短)${NL}"
               elif grep -qi 'usage_exceeded\|Service Unavailable\|Account Suspended' /tmp/body.html; then
-                FAILED="${FAILED}- ${url} — 回傳了停權/超額錯誤訊息\n"
-                REPORT="${REPORT}異常 ${url} (停權訊息)\n"
+                FAILED="${FAILED}- ${url} — 回傳了停權/超額錯誤訊息${NL}"
+                REPORT="${REPORT}異常 ${url} (停權訊息)${NL}"
               elif grep -qi '<script' /tmp/body.html && ! jserr=$(node check-js.mjs /tmp/body.html "$url" 2>&1); then
                 # 200 而且夠長，但程式寫錯一個字照樣整頁空白
-                FAILED="${FAILED}- ${url} — 網頁程式語法錯誤，打開會空白或功能壞掉：${jserr}\n"
-                REPORT="${REPORT}異常 ${url} (程式語法錯誤)\n"
+                FAILED="${FAILED}- ${url} — 網頁程式語法錯誤，打開會空白或功能壞掉：${jserr}${NL}"
+                REPORT="${REPORT}異常 ${url} (程式語法錯誤)${NL}"
               else
-                REPORT="${REPORT}正常 ${url} (200, ${size} bytes)\n"
+                REPORT="${REPORT}正常 ${url} (200, ${size} bytes)${NL}"
               fi
             else
-              FAILED="${FAILED}- ${url} — HTTP ${code}\n"
-              REPORT="${REPORT}異常 ${url} (HTTP ${code})\n"
+              FAILED="${FAILED}- ${url} — HTTP ${code}${NL}"
+              REPORT="${REPORT}異常 ${url} (HTTP ${code})${NL}"
             fi
           done
 
-          echo -e "$REPORT"
+          printf '%s\n' "$REPORT"
+          # 內容有一部分來自被監控的網頁：分隔字用亂數、原樣輸出，網頁內容才不能假造結果
+          D="END_$(openssl rand -hex 16)"
           {
-            echo "report<<EOF"
-            echo -e "$REPORT"
-            echo "EOF"
-            echo "failed<<EOF"
-            echo -e "$FAILED"
-            echo "EOF"
+            printf 'report<<%s\n%s\n%s\n' "$D" "$REPORT" "$D"
+            printf 'failed<<%s\n%s\n%s\n' "$D" "$FAILED" "$D"
           } >> "$GITHUB_OUTPUT"
 
           if [ -n "$FAILED" ]; then exit 1; fi
@@ -104,6 +103,9 @@ jobs:
         if: failure()
         uses: actions/github-script@v7
         env:
+          # 只能用環境變數傳，不可以直接寫進下面的程式（網頁內容會被當成程式執行）
+          FAILED: ${{ steps.check.outputs.failed }}
+          REPORT: ${{ steps.check.outputs.report }}
           TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT_ID }}
         with:
@@ -118,8 +120,8 @@ jobs:
                 })
               } catch (e) { core.warning('TG 傳送失敗：' + e.message) }
             }
-            const failed = `${{ steps.check.outputs.failed }}`;
-            const report = `${{ steps.check.outputs.report }}`;
+            const failed = (process.env.FAILED || '').trim();
+            const report = (process.env.REPORT || '').trim();
             const title = '🔴 網站異常';
             const body = [
               '偵測時間：' + new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }),
